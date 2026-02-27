@@ -1,0 +1,82 @@
+# Dependencies
+node_modules/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Build outputs
+dist/
+build/
+*.js.map
+*.d.ts.map
+
+# Compiled smart contracts
+contract/build/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Testing
+coverage/
+.nyc_output/
+*.test.js
+*.spec.js
+
+# Sensitive data (NEVER COMMIT!)
+*.xml                    # Aadhaar XML files
+.zkid-*                  # Midnight-ID cache files (nonce, request IDs)
+aadhaar-*.xml
+sample-aadhaar.xml
+config/uidai-cert.pem   # UIDAI certificate (add real one locally)
+*.pem                    # Private keys, certificates
+
+# Wallet credentials
+wallet.json
+keystore/
+*.key
+*.seed
+mnemonic.txt
+
+# Local configuration
+config/network.local.json
+config/*.local.json
+
+# Midnight-specific
+.midnight/
+midnight-data/
+zkconfig-cache/
+
+# Temp files
+tmp/
+temp/
+*.tmp
+
+# OS files
+Thumbs.db
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# TypeScript
+*.tsbuildinfo
+
+# Misc
+.cache/
+.parcel-cache/

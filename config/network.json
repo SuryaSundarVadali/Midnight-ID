@@ -1,0 +1,29 @@
+{
+  "networks": {
+    "testnet": {
+      "name": "Midnight Testnet",
+      "rpcUrl": "https://rpc.testnet.midnight.network",
+      "zkConfigUrl": "https://zkconfig.testnet.midnight.network",
+      "indexerUrl": "https://indexer.testnet.midnight.network",
+      "explorer": "https://explorer.testnet.midnight.network",
+      "contractAddress": ""
+    },
+    "mainnet": {
+      "name": "Midnight Mainnet",
+      "rpcUrl": "https://rpc.mainnet.midnight.network",
+      "zkConfigUrl": "https://zkconfig.mainnet.midnight.network",
+      "indexerUrl": "https://indexer.mainnet.midnight.network",
+      "explorer": "https://explorer.mainnet.midnight.network",
+      "contractAddress": ""
+    },
+    "local": {
+      "name": "Local Development",
+      "rpcUrl": "http://localhost:8545",
+      "zkConfigUrl": "http://localhost:3000",
+      "indexerUrl": "http://localhost:8080",
+      "explorer": "http://localhost:3001",
+      "contractAddress": ""
+    }
+  },
+  "defaultNetwork": "testnet"
+}

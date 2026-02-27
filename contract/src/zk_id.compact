@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: Apache-2.0
+// Midnight-ID: Privacy-Preserving Identity Verification (Compact 0.17)
+
+pragma language_version 0.21;
+
+import CompactStandardLibrary;
+
+// =====================
+// ====== Types ========
+// =====================
+export struct IdentityCommitment {
+  commitment: Bytes<32>;
+  userPublicKey: Bytes<32>;
+  registrationRound: Uint<64>;
+}
+
+export struct VerificationRequest {
+  requestId: Bytes<32>;
+  requiredAgeMin: Uint<16>;
+  requireCitizenship: Uint<1>;
+  verifierAddress: Bytes<32>;
+  expiryRound: Uint<64>;
+}
+
+export struct Verification {
+  requestId: Bytes<32>;
+  userCommitment: Bytes<32>;
+  verifiedAt: Uint<64>;
+  success: Uint<1>;
+}
+
+export struct AadhaarDate {
+  year: Uint<16>;
+  month: Uint<8>;
+  day: Uint<8>;
+}
+
+// =====================
+// ====== Ledger =======
+// =====================
+export ledger authority: Bytes<32>;
+export ledger round: Counter;
+export ledger identities: Map<Bytes<32>, IdentityCommitment>;
+export ledger requests: Map<Bytes<32>, VerificationRequest>;
+export ledger verificationCount: Counter;
+export ledger verifications: Map<Uint<64>, Verification>;
+export ledger usedNullifiers: Set<Bytes<32>>;
+
+// =====================
+// ===== Witnesses =====
+// =====================
+witness getUserSecret(): Bytes<32>;
+witness getDateOfBirth(): AadhaarDate;
+witness getCitizenship(): Uint<1>;
+witness getAadhaarDataHash(): Bytes<32>;
+witness getCommitmentNonce(): Bytes<32>;
+witness generateNullifier(requestId: Bytes<32>): Bytes<32>;
+
+// =====================
+// ===== Helpers =======
+// =====================
+export circuit currentRound(): Uint<64> {
+  return (round as Field) as Uint<64>;
+}
+
+export circuit currentVerificationCount(): Uint<64> {
+  return (verificationCount as Field) as Uint<64>;
+}
+
+export pure circuit calculateAge(dob: AadhaarDate, currentYear: Uint<16>): Uint<16> {
+  assert(currentYear >= dob.year, "Invalid date: future birth year");
+  return currentYear - dob.year;
+}
+
+export pure circuit isValidDate(date: AadhaarDate): Uint<1> {
+  if (date.month < 1 || date.month > 12) {
+    return 0 as Uint<1>;
+  }
+  if (date.day < 1 || date.day > 31) {
+    return 0 as Uint<1>;
+  }
+  if (date.year < 1900 || date.year > 2026) {
+    return 0 as Uint<1>;
+  }
+  return 1 as Uint<1>;
+}
+
+// ==========================
+// ===== Initialization =====
+// ==========================
+export circuit initialize(authorityKey: Bytes<32>): [] {
+  assert(authority == pad(32, ""), "Contract already initialized");
+  authority = disclose(authorityKey);
+}
+
+// =================================
+// ===== Identity Registration =====
+// =================================
+export circuit registerIdentity(userPublicKey: Bytes<32>): [] {
+  assert(!identities.member(disclose(userPublicKey)), "Identity already registered");
+
+  const userSecret = getUserSecret();
+  const aadhaarHash = getAadhaarDataHash();
+  const nonce = getCommitmentNonce();
+
+  const derivedPublicKey = persistentHash<Bytes<32>>(userSecret);
+  assert(derivedPublicKey == userPublicKey, "Invalid user secret");
+
+  const combinedData = [aadhaarHash, userSecret];
+  const commitment = persistentCommit<Vector<2, Bytes<32>>>(combinedData, nonce);
+
+  const idCommitment = IdentityCommitment {
+    commitment: commitment,
+    userPublicKey: userPublicKey,
+    registrationRound: currentRound()
+  };
+
+  identities.insert(disclose(userPublicKey), disclose(idCommitment));
+  round.increment(1 as Uint<16>);
+}
+
+// =========================================
+// ===== Verification Request Management ===
+// =========================================
+export circuit createVerificationRequest(
+  requestId: Bytes<32>,
+  requiredAgeMin: Uint<16>,
+  requireCitizenship: Uint<1>,
+  validityRounds: Uint<64>
+): [] {
+  assert(!requests.member(disclose(requestId)), "Request ID already exists");
+
+  const verifierSecret = getUserSecret();
+  const verifierAddress = persistentHash<Bytes<32>>(verifierSecret);
+
+  const request = VerificationRequest {
+    requestId: requestId,
+    requiredAgeMin: requiredAgeMin,
+    requireCitizenship: requireCitizenship,
+    verifierAddress: verifierAddress,
+    expiryRound: (currentRound() + validityRounds) as Uint<64>
+  };
+
+  requests.insert(disclose(requestId), disclose(request));
+  round.increment(1 as Uint<16>);
+}
+
+// ===============================
+// ===== Core Verification =======
+// ===============================
+export circuit verifyIdentity(
+  userPublicKey: Bytes<32>,
+  requestId: Bytes<32>
+): Uint<1> {
+  assert(requests.member(disclose(requestId)), "Invalid request ID");
+  const request = requests.lookup(disclose(requestId));
+  assert(currentRound() <= request.expiryRound, "Request expired");
+
+  assert(identities.member(disclose(userPublicKey)), "User not registered");
+  const identity = identities.lookup(disclose(userPublicKey));
+
+  const nullifier = generateNullifier(requestId);
+  assert(!usedNullifiers.member(disclose(nullifier)), "Nullifier already used (replay attack)");
+
+  const userSecret = getUserSecret();
+  const aadhaarHash = getAadhaarDataHash();
+  const nonce = getCommitmentNonce();
+  const dob = getDateOfBirth();
+  const isCitizen = getCitizenship();
+
+  const derivedPublicKey = persistentHash<Bytes<32>>(userSecret);
+  assert(derivedPublicKey == userPublicKey, "User secret mismatch");
+
+  const combinedData = [aadhaarHash, userSecret];
+  const recomputedCommitment = persistentCommit<Vector<2, Bytes<32>>>(combinedData, nonce);
+  assert(recomputedCommitment == identity.commitment, "Commitment verification failed");
+
+  assert(userPublicKey != request.verifierAddress, "Self-verification not allowed");
+
+  assert(isValidDate(dob) == (1 as Uint<1>), "Invalid date of birth");
+
+  const currentYear = 2026 as Uint<16>;
+  const age = calculateAge(dob, currentYear);
+  const meetsAgeRequirement = (request.requiredAgeMin == (0 as Uint<16>))
+    || (age >= request.requiredAgeMin);
+
+  const requiresCitizenship = request.requireCitizenship == (1 as Uint<1>);
+  const meetsCitizenshipRequirement = (!requiresCitizenship) || (isCitizen == (1 as Uint<1>));
+  const success = (meetsAgeRequirement && meetsCitizenshipRequirement)
+    ? (1 as Uint<1>) : (0 as Uint<1>);
+
+  const verification = Verification {
+    requestId: requestId,
+    userCommitment: identity.commitment,
+    verifiedAt: currentRound(),
+    success: success
+  };
+  const verificationIndex = currentVerificationCount();
+  verifications.insert(disclose(verificationIndex), disclose(verification));
+  verificationCount.increment(1 as Uint<16>);
+  usedNullifiers.insert(disclose(nullifier));
+  round.increment(1 as Uint<16>);
+
+  return disclose(success);
+}
+
+// ===========================
+// ========= Queries =========
+// ===========================
+export circuit isUserRegistered(userPublicKey: Bytes<32>): Uint<1> {
+  return identities.member(disclose(userPublicKey)) ? (1 as Uint<1>) : (0 as Uint<1>);
+}
+
+export circuit getVerificationCount(): Uint<64> {
+  return currentVerificationCount();
+}
+
+export circuit isRequestValid(requestId: Bytes<32>): Uint<1> {
+  if (!requests.member(disclose(requestId))) {
+    return 0 as Uint<1>;
+  }
+  const request = requests.lookup(disclose(requestId));
+  return currentRound() <= request.expiryRound ? (1 as Uint<1>) : (0 as Uint<1>);
+}

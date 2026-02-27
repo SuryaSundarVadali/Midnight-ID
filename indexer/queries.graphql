@@ -1,0 +1,182 @@
+# Midnight Indexer GraphQL Queries
+# Monitor Midnight-ID contract state and events
+
+# ==============================================================================
+# QUERIES (One-time reads)
+# ==============================================================================
+
+# Get current contract state
+query GetContractState($contractAddress: String!) {
+  contractAction(address: $contractAddress) {
+    __typename
+    address
+    state
+    chainState
+  }
+}
+
+# Get contract state at specific block
+query GetHistoricalState($contractAddress: String!, $blockOffset: Int!) {
+  contractAction(address: $contractAddress, offset: $blockOffset) {
+    __typename
+    address
+    state
+    chainState
+  }
+}
+
+# Get latest block
+query GetLatestBlock {
+  block(where: { latest: true }) {
+    hash
+    height
+    timestamp
+    transactionCount
+  }
+}
+
+# Get block by height
+query GetBlockByHeight($height: Int!) {
+  block(where: { height: $height }) {
+    hash
+    height
+    timestamp
+    transactions {
+      hash
+      from
+      status
+    }
+  }
+}
+
+# Get transactions for contract
+query GetContractTransactions($contractAddress: String!, $limit: Int!) {
+  transactions(
+    where: { contractAddress: $contractAddress }
+    limit: $limit
+    orderBy: { timestamp: DESC }
+  ) {
+    hash
+    from
+    contractAddress
+    circuitName
+    status
+    timestamp
+    blockHeight
+  }
+}
+
+# Search for specific transaction
+query GetTransaction($txHash: String!) {
+  transaction(hash: $txHash) {
+    hash
+    from
+    to
+    contractAddress
+    circuitName
+    status
+    blockHeight
+    timestamp
+    gasUsed
+  }
+}
+
+# ==============================================================================
+# SUBSCRIPTIONS (Real-time updates)
+# ==============================================================================
+
+# Subscribe to all contract state changes
+subscription WatchContractState($contractAddress: String!) {
+  contractActions(address: $contractAddress) {
+    __typename
+    address
+    state
+    chainState
+    blockHeight
+    timestamp
+  }
+}
+
+# Subscribe to new blocks
+subscription WatchNewBlocks {
+  blocks {
+    hash
+    height
+    timestamp
+    transactionCount
+  }
+}
+
+# Subscribe to contract transactions
+subscription WatchContractTransactions($contractAddress: String!) {
+  contractTransactions(address: $contractAddress) {
+    hash
+    from
+    circuitName
+    status
+    timestamp
+    blockHeight
+  }
+}
+
+# Subscribe to verification events (filter by circuit name)
+subscription WatchVerificationEvents($contractAddress: String!) {
+  contractTransactions(
+    address: $contractAddress
+    where: { circuitName: "verifyIdentity" }
+  ) {
+    hash
+    from
+    status
+    timestamp
+    blockHeight
+  }
+}
+
+# Subscribe to identity registrations
+subscription WatchIdentityRegistrations($contractAddress: String!) {
+  contractTransactions(
+    address: $contractAddress
+    where: { circuitName: "registerIdentity" }
+  ) {
+    hash
+    from
+    status
+    timestamp
+    blockHeight
+  }
+}
+
+# ==============================================================================
+# MUTATIONS (Session management)
+# ==============================================================================
+
+# Connect to indexer with viewing key
+mutation Connect($viewingKey: String!) {
+  connect(viewingKey: $viewingKey) {
+    sessionId
+    expiresAt
+  }
+}
+
+# Disconnect from indexer
+mutation Disconnect($sessionId: String!) {
+  disconnect(sessionId: $sessionId) {
+    success
+  }
+}
+
+# ==============================================================================
+# WALLET QUERIES
+# ==============================================================================
+
+# Subscribe to wallet events (private transactions)
+subscription WatchWalletEvents($sessionId: String!) {
+  wallet(sessionId: $sessionId) {
+    txHash
+    type
+    amount
+    timestamp
+    status
+  }
+}
